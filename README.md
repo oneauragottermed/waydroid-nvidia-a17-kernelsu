@@ -357,7 +357,8 @@ Keep `--repo local/waydroid-a17` as written: the module rewrites that placeholde
 ## Install on NixOS
 
 1. Copy [`nixos/waydroid-a17.nix`](nixos/waydroid-a17.nix) next to your `configuration.nix`. Fill in its four
-   values at the top: `tag`, `imagesHash`, `ksuExpectedSize` and `ksuExpectedHash`.
+   values at the top: `tag`, `imagesHash`, `ksuExpectedSize` and `ksuExpectedHash`. Optionally also set
+   `deviceIdentity` (see "Device identity" below).
 2. Add `imports = [ ./waydroid-a17.nix ];` and remove any other `virtualisation.waydroid` setup.
 3. If Waydroid was already set up with other images, stop it and **move** its data aside. The setup service refuses
    to touch a Waydroid initialized from other images.
@@ -392,6 +393,42 @@ To check the GPU path, run `sudo waydroid shell -- dumpsys SurfaceFlinger | grep
 
 After an NVIDIA driver update or a new build, `waydroid-nvidia-setup.service` re-gates and reinstalls the vendor
 image by itself.
+
+## Device identity (optional)
+
+By default Android reports itself as LineageOS on `waydroid_nvidia_x86_64`. To have apps see a real phone model
+instead, set `deviceIdentity` in the module. For example, a Galaxy S26 (global model SM-S942B, codename `m1s`):
+
+```nix
+deviceIdentity = {
+  manufacturer = "samsung";
+  model = "SM-S942B";
+  fingerprint = "samsung/m1sxxx/m1s:17/CP2A.260605.016/S942BXXS6BZK1:user/release-keys";
+};
+```
+
+- **Where the values go:** the module writes them into Waydroid's `[properties]`, which become
+  `/vendor/waydroid.prop`. Android loads that file after every `build.prop`, so its values win in every partition.
+- **What changes:** brand, manufacturer, model, device and product name, all fingerprints, build type and tags,
+  incremental and display ID.
+- **What apps see:** `Build.MANUFACTURER`, `MODEL`, `BRAND`, `DEVICE`, `PRODUCT`, `FINGERPRINT`, `TYPE`, `TAGS` and
+  `DISPLAY` all match.
+- **Fingerprint:** it is built in Samsung's format from public values: the S26's codename, the latest Android 17
+  firmware (S942BXXS6BZK1, November 2026) and this build's own build ID. The S26's real fingerprint isn't published.
+  If you have the phone, use its `getprop ro.build.fingerprint` instead.
+- **First boot after a change:** Android treats a new fingerprint like a system update, so the next boot rescans
+  apps once. Setting it back to `null` removes the properties again.
+
+This changes what apps are *told*. It doesn't make Waydroid a phone, and these things still give it away:
+
+- **CPU:** the CPU is x86_64. The ABI list starts with `x86_64`, and `/proc/cpuinfo` shows your Intel or AMD chip.
+- **GPU:** the GPU strings say ANGLE / NVK / NVIDIA, not Samsung's Xclipse.
+- **Hardware:** there are no sensors, no telephony or IMEI, and no Samsung software (One UI, Knox, Samsung account
+  features).
+- **Waydroid traces:** `ro.hardware=waydroid`, the `waydroid.*` properties and LineageOS's `ro.lineage.*`
+  properties remain.
+- **Play Integrity:** device integrity needs hardware-backed attestation, so changed properties don't pass it.
+  Root from KernelSU can also be detected unless it is hidden.
 
 ## What was verified
 

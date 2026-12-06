@@ -12,6 +12,11 @@ let
   imagesHash = lib.fakeHash; # what `nix hash path` prints for the images folder
   ksuExpectedSize = throw "waydroid-a17.nix: set ksuExpectedSize from apk_certificate.py";
   ksuExpectedHash = throw "waydroid-a17.nix: set ksuExpectedHash from apk_certificate.py";
+  # Optional: the phone Android tells apps it is (README, "Device identity"); null keeps LineageOS's own identity.
+  # The fingerprint gives brand, name, device, build type and tags; e.g. a Galaxy S26 (global):
+  #   { manufacturer = "samsung"; model = "SM-S942B";
+  #     fingerprint = "samsung/m1sxxx/m1s:17/CP2A.260605.016/S942BXXS6BZK1:user/release-keys"; }
+  deviceIdentity = null;
 
   fork = pkgs.fetchFromGitHub {
     owner = "cagedbird043";
@@ -43,6 +48,27 @@ let
     '';
   };
   vendorZip = "${images}/waydroid-nvidia-vendor-x86_64-${tag}.zip";
+  # deviceIdentity as Waydroid [properties]: they go into /vendor/waydroid.prop, which init loads after every
+  # build.prop, so they win over the build's values in every partition
+  deviceProps = lib.optionalAttrs (deviceIdentity != null) (with deviceIdentity; let
+    f = lib.splitString "/" fingerprint; # brand/name/device:release/id/incremental:type/tags
+    inc = lib.splitString ":" (lib.elemAt f 4);
+    product = {
+      brand = lib.elemAt f 0; name = lib.elemAt f 1; device = lib.head (lib.splitString ":" (lib.elemAt f 2));
+      inherit manufacturer model;
+    };
+  in lib.listToAttrs (lib.concatMap (p:
+    lib.mapAttrsToList (k: v: lib.nameValuePair "ro.product.${p}${k}" v) product
+    ++ [ (lib.nameValuePair "ro.${p}build.fingerprint" fingerprint) ])
+    [ "" "system." "system_ext." "product." "vendor." "odm." ]) // {
+    "ro.bootimage.build.fingerprint" = fingerprint;
+    "ro.build.product" = product.device;
+    "ro.build.version.incremental" = lib.elemAt inc 0;
+    "ro.build.type" = lib.elemAt inc 1;
+    "ro.build.tags" = lib.elemAt f 5;
+    "ro.build.flavor" = "${product.name}-${lib.elemAt inc 1}";
+    "ro.build.display.id" = "${lib.elemAt f 3}.${lib.elemAt inc 0}";
+  });
   # what waydroid-nvidia-setup and the gate shell out to, when run from sudo or a systemd unit
   setupPath = lib.makeBinPath (with pkgs; [ python3 binutils e2fsprogs erofs-utils util-linux lxc kmod ]);
 
@@ -214,7 +240,35 @@ in
         exit 1
       fi
       ln -sfn ${images}/system.img "$images/system.img" # a new build: used from the next start
-      if grep -qx 'nvidia_prolapse_install = vendor-image' "$cfg" &&
+      # deviceIdentity's properties, minus the ones an earlier deviceIdentity set; a change re-runs the setup, whose
+      # `waydroid upgrade -o` writes them into waydroid_base.prop
+      changed=$(${pkgs.python3}/bin/python3 -I - "$cfg" ${pkgs.writeText "device-props.json" (builtins.toJSON deviceProps)} \
+        /var/lib/waydroid-nvidia/device-props.json <<'EOF'
+      import configparser, json, os, sys
+      cfg, want_path, state = sys.argv[1:]
+      want = json.load(open(want_path))
+      old = json.load(open(state)) if os.path.exists(state) else {}
+      cp = configparser.ConfigParser()
+      cp.optionxform = str  # property names are case-sensitive
+      cp.read(cfg)
+      if not cp.has_section("properties"):
+          cp.add_section("properties")
+      p = cp["properties"]
+      before = dict(p)
+      for k in old:
+          if k not in want:
+              p.pop(k, None)
+      p.update(want)
+      if dict(p) != before:
+          with open(cfg, "w") as f:
+              cp.write(f)
+      os.makedirs(os.path.dirname(state), exist_ok=True)
+      with open(state, "w") as f:
+          json.dump(want, f)
+      print(int(dict(p) != before))
+      EOF
+      )
+      if [ "$changed" = 0 ] && grep -qx 'nvidia_prolapse_install = vendor-image' "$cfg" &&
         systemctl is-active --quiet waydroid-container.service; then
         exit 0
       fi
