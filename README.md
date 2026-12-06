@@ -189,6 +189,8 @@ git -C $WS/atv-vendor checkout ea47f8f3651a0e595ec6e4e3de05629e7f4d8eef
 mkdir -p .repo/local_manifests && cp $WS/atv-vendor/manifest_scripts/manifests-37/*.xml .repo/local_manifests/
 repo sync -c -j8 --no-tags --no-clone-bundle --retry-fetches=5 --force-sync --optimized-fetch
 git -C vendor/extra checkout ea47f8f3651a0e595ec6e4e3de05629e7f4d8eef   # ATV's patches at the pinned commit
+# the WebView is a git-lfs file (364 MB); repo can leave it as a pointer, which fails the build at ~93%
+(cd external/chromium-webview/prebuilt/x86_64 && git lfs install --local && git lfs pull && git lfs ls-files)   # "*" = fetched
 ```
 
 Run WayDroid-ATV's patches (49 projects):
