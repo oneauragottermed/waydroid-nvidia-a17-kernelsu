@@ -60,10 +60,10 @@ Measured on an i7-13700KF (16 cores, 24 threads) with 62 GiB RAM, an NVMe disk a
 | ANGLE (incl. `gclient sync`) | ~6 min |
 | Signing keys | ~10 min |
 | Android pass 1 (Soong analysis + Codec2 service) | ~10 min |
-| Android pass 2 (system + vendor image, 218k steps, cold ccache) | 3–5 h (estimate; exact time to follow) |
+| Android pass 2 (system + vendor image, 218k steps, cold ccache) | ~3.5 h (peak memory 39 GB) |
 | KernelSU manager | a few minutes |
 
-Expect **4–6 hours** from scratch on a similar machine. Almost all of it is Android pass 2. Rebuilds with a warm
+Expect **about 4–5 hours** from scratch on a similar machine. Almost all of it is Android pass 2. Rebuilds with a warm
 ccache are much faster.
 
 ## Pinned sources
@@ -349,7 +349,7 @@ cd $WS
 D=out/waydroid-a17-$TAG; mkdir -p $D
 cp $OUT/system.img $D/
 podman run --rm --userns=keep-id -v "$WS:$WS" -w "$WS" localhost/waydroid-a17-build \
-  python3 nvidia/waydroid-nvidia/packaging/vendor-ota.py $OUT/vendor.img $B/BUILD-RECORD.json $D --tag $TAG --repo local/waydroid-a17
+  python3 nvidia/waydroid-nvidia/packaging/vendor-ota.py $OUT/vendor.img $B/BUILD-RECORD.json $D --tag v$TAG --repo local/waydroid-a17
 tar --zstd -C $B -cf $D/waydroid-a17-nvidia-native-x86_64-$TAG.tar.zst .
 cp ksu/out/KernelSU_v3.3.1-33-g4e752f94_32713-local.apk $D/
 chmod -R a+rX,go-w $D
@@ -358,7 +358,8 @@ nix hash path $D     # -> imagesHash
 echo $TAG            # -> tag
 ```
 
-Keep `--repo local/waydroid-a17` as written: the module rewrites that placeholder URL to a path in the Nix store.
+Keep `--tag v$TAG --repo local/waydroid-a17` as written: `vendor-ota.py` only takes tags that start with `v`, and
+the module rewrites that placeholder URL to a path in the Nix store.
 
 ## Install on NixOS
 

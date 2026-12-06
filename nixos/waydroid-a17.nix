@@ -47,7 +47,7 @@ let
         nix-store --add-fixed --recursive sha256 <workspace>/out/waydroid-a17-${tag}
     '';
   };
-  vendorZip = "${images}/waydroid-nvidia-vendor-x86_64-${tag}.zip";
+  vendorZip = "${images}/waydroid-nvidia-vendor-x86_64-v${tag}.zip";
   # deviceIdentity as Waydroid [properties]: they go into /vendor/waydroid.prop, which init loads after every
   # build.prop, so they win over the build's values in every partition
   deviceProps = lib.optionalAttrs (deviceIdentity != null) (with deviceIdentity; let
@@ -102,12 +102,12 @@ let
       # The bundle, the vendor image and the tools that gate and activate it, by upstream's installer. It checks
       # the bundle against BUILD-RECORD.json and the image against its OTA channel.
       bash ${src}/packaging/native/install-native.sh ${src} ${images}/waydroid-a17-nvidia-native-x86_64-${tag}.tar.zst \
-        ${vendorZip} ${images}/waydroid-nvidia-vendor-ota-${tag}.json root ${tag}
+        ${vendorZip} ${images}/waydroid-nvidia-vendor-ota-v${tag}.json root ${tag}
       mv root/usr/lib/waydroid-nvidia $out/lib/
       # the setup sets vendor_ota to this channel's URL: this package's own copy, not a web address (Waydroid never
       # fetches channels for preinstalled images anyway)
-      substituteInPlace $out/lib/waydroid-nvidia/vendor/waydroid-nvidia-vendor-ota-${tag}.json --replace-fail \
-        "https://github.com/local/waydroid-a17/releases/download/${tag}" "file://$out/lib/waydroid-nvidia/vendor"
+      substituteInPlace $out/lib/waydroid-nvidia/vendor/waydroid-nvidia-vendor-ota-v${tag}.json --replace-fail \
+        "https://github.com/local/waydroid-a17/releases/download/v${tag}" "file://$out/lib/waydroid-nvidia/vendor"
       # shortcut: no guest stack (lib/waydroid-nvidia/guest stays empty) and no Venus renderer, so only the default
       # nvidia-prolapse mode works; add the guest tarballs and a virglrenderer build for venus/glibc-shim.
       mkdir $out/lib/waydroid-nvidia/guest
