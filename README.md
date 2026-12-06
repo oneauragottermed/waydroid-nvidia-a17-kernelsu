@@ -246,6 +246,10 @@ for n in $names; do
   [ -f $K/$n.pem ] || openssl genrsa -out $K/$n.pem 4096 2>/dev/null
   [ -f $K/$n.avbpubkey ] || python3 external/avb/avbtool.py extract_public_key --key $K/$n.pem --output $K/$n.avbpubkey
 done
+# APEX public keys under the file names Android.bp gives them (one is com.android.vndk.pubkey, not .avbpubkey)
+for p in $(grep -rhoE --include=Android.bp 'public_key: *"[^":]+"' . | sed -E 's/.*"(.+)"/\1/' | grep -v / | sort -u); do
+  [ -f $K/$p ] || python3 external/avb/avbtool.py extract_public_key --key $K/${p%.*}.pem --output $K/$p
+done
 for n in $names $certs; do cert $n; done
 echo 'PRODUCT_DEFAULT_DEV_CERTIFICATE := vendor/lineage-priv/keys/releasekey' > $K/keys.mk
 ```
