@@ -1,0 +1,11 @@
+--- a/scripts/build.sh
++++ b/scripts/build.sh
+@@ -13,7 +13,7 @@
+ # Override with WAYDROID_BUILD_GOMEMLIMIT and WAYDROID_BUILD_GOGC.
+ mkdir -p "$ROOT/ccache"
+ exec podman run --rm --userns=keep-id --network=none --hostname=wd-a17-build \
+-    --cpus="${WAYDROID_BUILD_CPUS:-$jobs}" --memory="$memory" --memory-swap="$memory_swap" \
++    --memory="$memory" --memory-swap="$memory_swap" \
+     -v "$ROOT:$ROOT" -w "$ROOT/src" \
+     -e CC_WRAPPER=/usr/bin/ccache -e CXX_WRAPPER=/usr/bin/ccache \
+     -e CCACHE_DIR="$ROOT/ccache" -e CCACHE_MAXSIZE=60G \

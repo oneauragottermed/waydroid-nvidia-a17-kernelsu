@@ -1,0 +1,19 @@
+--- a/.agents/skills/waydroid-a17-build/scripts/make-bundle.py
++++ b/.agents/skills/waydroid-a17-build/scripts/make-bundle.py
+@@ -55,6 +55,7 @@
+         shutil.rmtree(out)
+     shutil.copytree(base, out, symlinks=True)
+     d = json.load(open(f'{out}/BUILD-RECORD.json'))
++    d.setdefault('nvk_builds', {})  # upstream's collect.py does not write it
+     commit = subprocess.check_output(['git', '-C', W, 'rev-parse', 'HEAD'], text=True).strip()
+     for target, lib, abi, triple in ABIS:
+         rust = f'{W}/build/nv-rm-rust/{triple}/release/libnv_bionic_native.so'
+@@ -97,7 +98,7 @@
+     d['component'] = d['component'] + '; ' + a.note
+     d['nvk_source_commit'] = commit
+     d['local_build'] = {'commit': commit, 'note': a.note,
+-                        'codec2_service': 'Soong output of the A17 tree' if a.service else 'kept from ' + rec_old['release']}
++                        'codec2_service': 'Soong output of the A17 tree' if a.service else 'kept from ' + str(rec_old['release'])}
+     for p in d['files']:
+         d['files'][p] = sha(f'{out}/{p}')
+     open(f'{out}/BUILD-RECORD.json', 'w').write(json.dumps(d, indent=2) + '\n')
