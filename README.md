@@ -393,6 +393,8 @@ the module rewrites that placeholder URL to a path in the Nix store.
    ```
 
    Open the KernelSU app. It should say **Working (LKM)**.
+   If `kernelsu.service` fails, `journalctl -u kernelsu` shows the reason (for example `Unknown symbol …`: a
+   kernel symbol the module needs that your kernel doesn't provide).
 6. If everything works: `sudo nixos-rebuild switch`.
 
 To check the GPU path, run `sudo waydroid shell -- dumpsys SurfaceFlinger | grep GLES`. It should name ANGLE on Vulkan

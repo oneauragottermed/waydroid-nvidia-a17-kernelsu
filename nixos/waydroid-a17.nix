@@ -155,6 +155,11 @@ let
       # the fork's 17ec2351: the wrapper takes its own reference to the file it reopens
       postPatch = ''
         substituteInPlace infra/file_wrapper.c --replace-fail 'fp->private_data = wrapper;' 'fput(orig_file); fp->private_data = wrapper;'
+        # Where ext4 is a module (NixOS), its unexported ext4_unregister_sysfs can't be resolved and the module
+        # doesn't load ("Unknown symbol"); it only hides the sysfs entry of KernelSU's module image
+        # (`ksud kernel nuke-ext4-sysfs`)
+        substituteInPlace runtime/boot_event.c --replace-fail \
+          'ext4_unregister_sysfs(path.dentry->d_inode->i_sb);' 'path_put(&path); return -EOPNOTSUPP;'
       '';
       nativeBuildInputs = kernel.moduleBuildDependencies;
       makeFlags = kernelModuleMakeFlags ++ [
@@ -284,7 +289,7 @@ in
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
-      ExecStart = "${ksuinit}/bin/ksuinit";
+      ExecStart = "${ksuinit}/bin/ksuinit"; # takes no arguments
       ExecStartPost = "${pkgs.coreutils}/bin/test -d /sys/module/kernelsu"; # ksuinit itself always exits 0
     };
   };
