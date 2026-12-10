@@ -403,8 +403,8 @@ To check the GPU path, run `sudo waydroid shell -- dumpsys SurfaceFlinger | grep
 Two dialogs at first boot are expected:
 
 - **"There's an internal problem with your device. Contact your manufacturer for details."** Android 17 shows this
-  at every start when its vendor-interface (VINTF) compatibility check fails; on Waydroid it runs against the
-  host's kernel. Press OK. Android 13 skipped that check on Waydroid.
+  at every start when its vendor-interface (VINTF) compatibility check fails (which part fails wasn't pinned down;
+  the check includes the host's kernel). Press OK. Android 13 skipped that check on Waydroid.
 - **"Low battery" in Google's setup**, on a PC without a battery. Run
   `sudo waydroid shell -- dumpsys battery set level 100` and finish setup; the override lasts until Android restarts.
 
