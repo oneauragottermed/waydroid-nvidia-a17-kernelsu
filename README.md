@@ -1,4 +1,4 @@
-# waydroid-nvidia-a17-kernelsu
+# waydroid-nvidia-android17
 
 Android 17 (LineageOS 24.0) in [Waydroid](https://waydro.id), rendered on an NVIDIA GPU, with KernelSU root. It is
 built entirely from source on your own machine and signed with your own keys, and installed declaratively on NixOS.
@@ -87,7 +87,7 @@ since. That happened once here: one SetupWizard patch, covered in step 5.
 All commands run as your normal user. Pick a workspace and keep this repository's checkout next to it:
 
 ```bash
-export WS=~/waydroid-a17 REPO=~/waydroid-nvidia-a17-kernelsu
+export WS=~/waydroid-a17 REPO=~/waydroid-nvidia-android17
 mkdir -p $WS/{src,nvidia,bin,out}
 ```
 
