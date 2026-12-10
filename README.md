@@ -403,13 +403,16 @@ the module rewrites that placeholder URL to a path in the Nix store.
 To check the GPU path, run `sudo waydroid shell -- dumpsys SurfaceFlinger | grep GLES`. It should name ANGLE on Vulkan
 (NVK) on your NVIDIA GPU.
 
-Two dialogs at first boot are expected:
+Three warnings at first boot are expected:
 
 - **"There's an internal problem with your device. Contact your manufacturer for details."** Android 17 shows this
   at every start when its vendor-interface (VINTF) compatibility check fails (which part fails wasn't pinned down;
   the check includes the host's kernel). Press OK. Android 13 skipped that check on Waydroid.
 - **"Low battery" in Google's setup**, on a PC without a battery. Run
   `sudo waydroid shell -- dumpsys battery set level 100` and finish setup; the override lasts until Android restarts.
+- **"Missing DMA-BUF support"** (a notification) when the host kernel has no DMA-BUF heaps (`/dev/dma_heap`). NixOS's
+  default kernel doesn't (`CONFIG_DMABUF_HEAPS` is off); YouTube still played. Waydroid passes `/dev/dma_heap` in
+  whenever the host has it. Enabling it needs a kernel built with `DMABUF_HEAPS` and `DMABUF_HEAPS_SYSTEM`.
 
 After an NVIDIA driver update or a new build, `waydroid-nvidia-setup.service` re-gates and reinstalls the vendor
 image by itself.
