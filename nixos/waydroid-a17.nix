@@ -219,8 +219,26 @@ in
     wants = [ "sys-subsystem-waydroid_nvidia-render.device" ];
     after = [ "sys-subsystem-waydroid_nvidia-render.device" ];
     path = with pkgs; [ e2fsprogs erofs-utils ]; # debugfs, dump.erofs
-    serviceConfig.ExecStartPre =
-      "${pkgs.python3}/bin/python3 ${waydroid}/lib/waydroid-nvidia/native/dev/driver-mode verify-active";
+    serviceConfig.ExecStartPre = [
+      # Android 17 loads ANGLE (ro.hardware.egl=angle) only from /system, and a system image built from this guide
+      # has none (SurfaceFlinger aborts: "couldn't find an OpenGL ES implementation"). Copy the installed vendor
+      # image's ANGLE into Waydroid's overlay, which Waydroid lays over the system image at each session start.
+      (pkgs.writeShellScript "waydroid-system-angle" ''
+        set -eu
+        vendor=/etc/waydroid-extra/images/vendor.img
+        [ -e "$vendor" ] || exit 0 # a fresh Waydroid: the setup installs it, then restarts the container
+        for d in lib lib64; do
+          o=/var/lib/waydroid/overlay/system/$d
+          install -d -m 755 "$o"
+          for l in EGL GLESv1_CM GLESv2; do
+            rm -f "$o/lib''${l}_angle.so"
+            debugfs -R "dump /$d/egl/lib''${l}_angle.so $o/lib''${l}_angle.so" "$vendor" 2>/dev/null
+            test -s "$o/lib''${l}_angle.so" || { echo "no $d/egl/lib''${l}_angle.so in $vendor" >&2; exit 1; }
+          done
+        done
+      '')
+      "${pkgs.python3}/bin/python3 ${waydroid}/lib/waydroid-nvidia/native/dev/driver-mode verify-active"
+    ];
   };
   # A fresh Waydroid starts from these images (Waydroid's preinstalled-images folder; the vendor image there is only
   # what `waydroid init` asks for); the setup then gates and installs the GPU vendor image, on the first switch,

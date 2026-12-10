@@ -400,6 +400,14 @@ the module rewrites that placeholder URL to a path in the Nix store.
 To check the GPU path, run `sudo waydroid shell -- dumpsys SurfaceFlinger | grep GLES`. It should name ANGLE on Vulkan
 (NVK) on your NVIDIA GPU.
 
+Two dialogs at first boot are expected:
+
+- **"There's an internal problem with your device. Contact your manufacturer for details."** Android 17 shows this
+  at every start when its vendor-interface (VINTF) compatibility check fails; on Waydroid it runs against the
+  host's kernel. Press OK. Android 13 skipped that check on Waydroid.
+- **"Low battery" in Google's setup**, on a PC without a battery. Run
+  `sudo waydroid shell -- dumpsys battery set level 100` and finish setup; the override lasts until Android restarts.
+
 After an NVIDIA driver update or a new build, `waydroid-nvidia-setup.service` re-gates and reinstalls the vendor
 image by itself.
 
@@ -448,6 +456,9 @@ This changes what apps are *told*. It doesn't make Waydroid a phone, and these t
   byte-identical to Google's Android 17 SDK emulator image (x86_64-37.0 r06, CE2A.260420.019).
 - **Google apps:** the GApps APKs carry Google's signatures (apksigner).
 - **Not verified: Widevine.** It comes from Celadon (L3) as a prebuilt and was not checked against anything.
+
+- **On hardware:** on an RTX 5070 Ti with driver 595.112.07 and Linux 6.18.66, Android 17 boots to the launcher,
+  SurfaceFlinger renders with ANGLE on Vulkan (NVK), and `kernelsu.ko` loads and registers its hooks.
 
 ## Security notes
 
