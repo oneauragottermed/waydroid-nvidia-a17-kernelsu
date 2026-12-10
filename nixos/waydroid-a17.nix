@@ -1,6 +1,6 @@
-# Waydroid with Android 17 (LineageOS 24.0 + WayDroid-ATV) on an NVIDIA GPU, with KernelSU root.
+# Waydroid with Android 17 (LineageOS 24.0 + WayDroid-ATV) on an NVIDIA GPU, with optional KernelSU root.
 # Import it from configuration.nix (imports = [ ./waydroid-a17.nix ];) after following the README: it uses the
-# images you built, added to the Nix store by hand, and the certificate of your own KernelSU manager key.
+# images you built, added to the Nix store by hand, and (with KernelSU) the certificate of your own manager key.
 #
 # Android renders on the GPU through its own vendor image: Mesa NVK plus waydroid-nvidia's Rust backend for the
 # NVIDIA kernel module ("nvidia-prolapse" mode, no host NVIDIA libraries inside Android), ANGLE for GLES. The host
@@ -10,8 +10,11 @@ let
   # From your build (README, "Add the images to the Nix store" and "KernelSU manager")
   tag = throw "waydroid-a17.nix: set tag to your bundle's release (a17-local-<commit>)";
   imagesHash = lib.fakeHash; # what `nix hash path` prints for the images folder
-  ksuExpectedSize = throw "waydroid-a17.nix: set ksuExpectedSize from apk_certificate.py";
-  ksuExpectedHash = throw "waydroid-a17.nix: set ksuExpectedHash from apk_certificate.py";
+  # Optional: KernelSU root inside Android (README, "KernelSU manager"). Off: no kernel module, no setup command,
+  # and the two values below aren't needed.
+  withKernelSU = false;
+  ksuExpectedSize = throw "waydroid-a17.nix: withKernelSU needs ksuExpectedSize from apk_certificate.py";
+  ksuExpectedHash = throw "waydroid-a17.nix: withKernelSU needs ksuExpectedHash from apk_certificate.py";
   # Optional: the phone Android tells apps it is (README, "Device identity"); null keeps LineageOS's own identity.
   # The fingerprint gives brand, name, device, build type and tags; e.g. a Galaxy S26 (global):
   #   { manufacturer = "samsung"; model = "SM-S942B";
@@ -36,8 +39,8 @@ let
     chmod -R u+w $out
     for p in ${fork}/patches/waydroid-nvidia/*.patch; do git -C $out apply --whitespace=nowarn $p; done
   '';
-  # system.img, the vendor image as a Waydroid OTA zip + channel, the native bundle it was built against and the
-  # KernelSU manager app
+  # system.img, the vendor image as a Waydroid OTA zip + channel, the native bundle it was built against and, with
+  # KernelSU, the manager app
   images = pkgs.requireFile {
     name = "waydroid-a17-${tag}";
     hashMode = "recursive";
@@ -212,7 +215,7 @@ in
   # `waydroid session start` as usual
   virtualisation.waydroid = { enable = true; package = waydroid; };
   services.udev.packages = [ waydroid ]; # names the NVIDIA render node's systemd device unit
-  environment.systemPackages = [ kernelsuSetup ];
+  environment.systemPackages = lib.optional withKernelSU kernelsuSetup;
   # The container drop-in waydroid-nvidia-setup would write to /etc/systemd (render_override in dev/source-native):
   # wait for the NVIDIA render node, and refuse a vendor image the setup didn't gate on the loaded driver.
   systemd.services.waydroid-container = {
@@ -300,7 +303,7 @@ in
   };
   # Root inside Android: KernelSU in the host kernel, loaded before the container starts. Anything granted root in
   # Android can act as root on this computer (Waydroid's container shares the host's users).
-  systemd.services.kernelsu = {
+  systemd.services.kernelsu = lib.mkIf withKernelSU {
     description = "Load the KernelSU kernel module (root inside Waydroid)";
     wantedBy = [ "waydroid-container.service" ];
     before = [ "waydroid-container.service" ];

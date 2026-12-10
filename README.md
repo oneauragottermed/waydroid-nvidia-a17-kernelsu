@@ -1,6 +1,6 @@
 # waydroid-nvidia-android17
 
-Android 17 (LineageOS 24.0) in [Waydroid](https://waydro.id), rendered on an NVIDIA GPU, with KernelSU root. It is
+Android 17 (LineageOS 24.0) in [Waydroid](https://waydro.id), rendered on an NVIDIA GPU, with optional KernelSU root. It is
 built entirely from source on your own machine and signed with your own keys, and installed declaratively on NixOS.
 
 This repository has no images and no install script. It holds:
@@ -12,7 +12,7 @@ This repository has no images and no install script. It holds:
 
 | Path | What it is |
 |---|---|
-| [`nixos/waydroid-a17.nix`](nixos/waydroid-a17.nix) | NixOS module: Waydroid + the NVIDIA vendor image + KernelSU (kernel module, loader, `waydroid-kernelsu-setup`) |
+| [`nixos/waydroid-a17.nix`](nixos/waydroid-a17.nix) | NixOS module: Waydroid + the NVIDIA vendor image + optional KernelSU (kernel module, loader, `waydroid-kernelsu-setup`) |
 | [`patches/waydroid-nvidia/`](patches/waydroid-nvidia/) | 2 build fixes for waydroid-nvidia's native bundle (on top of the fork's patches) |
 | [`patches/waydroid-a17-nvidia/`](patches/waydroid-a17-nvidia/) | 2 fixes for the fork's build scripts (bundle re-pinning, rootless podman) |
 | [`containers/android-build.Containerfile`](containers/android-build.Containerfile) | The Android build environment (the fork's, without its China mirrors) |
@@ -27,10 +27,11 @@ This repository has no images and no install script. It holds:
 - **Android 17 port:** the port of that stack to Android 17 comes from
   [cagedbird043/waydroid-a17-nvidia](https://github.com/cagedbird043/waydroid-a17-nvidia). It is referred to as
   "the fork" below.
-- **Root:** KernelSU runs as a loadable module in the *host* kernel. It is built from
+- **Root (optional, off by default):** KernelSU runs as a loadable module in the *host* kernel. It is built from
   [supechicken/KernelSU](https://github.com/supechicken/KernelSU)'s `waydroid-experimental` branch and loaded by
   `ksuinit` before the container starts. The manager app is built from the fork's maintained KernelSU and signed
-  with your own key. The kernel module accepts only a manager signed with that key.
+  with your own key. The kernel module accepts only a manager signed with that key. Without it, skip step 8 and
+  leave `withKernelSU = false` in the module.
 
 ## Requirements
 
@@ -61,7 +62,7 @@ Measured on an i7-13700KF (16 cores, 24 threads) with 62 GiB RAM, an NVMe disk a
 | Signing keys | ~10 min |
 | Android pass 1 (Soong analysis + Codec2 service) | ~10 min |
 | Android pass 2 (system + vendor image, 218k steps, cold ccache) | ~3.5 h (peak memory 39 GB) |
-| KernelSU manager | a few minutes |
+| KernelSU manager (optional) | a few minutes |
 
 Expect **about 4–5 hours** from scratch on a similar machine. Almost all of it is Android pass 2. Rebuilds with a warm
 ccache are much faster.
@@ -298,7 +299,9 @@ for l in lib64 lib; do
 done
 ```
 
-### 8. KernelSU manager
+### 8. KernelSU manager (optional)
+
+Only for root (`withKernelSU = true`); otherwise go to step 9.
 
 ```bash
 mkdir -p $WS/ksu/dl && cd $WS/ksu
@@ -341,7 +344,7 @@ not: keep it private and back it up. A manager signed with another key is refuse
 ### 9. Add the images to the Nix store
 
 The vendor image becomes a Waydroid OTA zip plus its channel JSON. `vendor-ota.py` refuses an image that was built
-against a different bundle. Collect it together with system.img, the bundle and the manager app. Use the same
+against a different bundle. Collect it together with system.img, the bundle and, with KernelSU, the manager app. Use the same
 shell as step 7, since this reuses `$OUT`, `$B` and `$TAG`:
 
 ```bash
@@ -351,7 +354,7 @@ cp $OUT/system.img $D/
 podman run --rm --userns=keep-id -v "$WS:$WS" -w "$WS" localhost/waydroid-a17-build \
   python3 nvidia/waydroid-nvidia/packaging/vendor-ota.py $OUT/vendor.img $B/BUILD-RECORD.json $D --tag v$TAG --repo local/waydroid-a17
 tar --zstd -C $B -cf $D/waydroid-a17-nvidia-native-x86_64-$TAG.tar.zst .
-cp ksu/out/KernelSU_v3.3.1-33-g4e752f94_32713-local.apk $D/
+cp ksu/out/KernelSU_v3.3.1-33-g4e752f94_32713-local.apk $D/   # only with KernelSU (step 8)
 chmod -R a+rX,go-w $D
 nix-store --add-fixed --recursive sha256 $D
 nix hash path $D     # -> imagesHash
@@ -363,9 +366,9 @@ the module rewrites that placeholder URL to a path in the Nix store.
 
 ## Install on NixOS
 
-1. Copy [`nixos/waydroid-a17.nix`](nixos/waydroid-a17.nix) next to your `configuration.nix`. Fill in its four
-   values at the top: `tag`, `imagesHash`, `ksuExpectedSize` and `ksuExpectedHash`. Optionally also set
-   `deviceIdentity` (see "Device identity" below).
+1. Copy [`nixos/waydroid-a17.nix`](nixos/waydroid-a17.nix) next to your `configuration.nix`. Fill in `tag` and
+   `imagesHash` at the top. For root, also set `withKernelSU = true`, `ksuExpectedSize` and `ksuExpectedHash`.
+   Optionally set `deviceIdentity` (see "Device identity" below).
 2. Add `imports = [ ./waydroid-a17.nix ];` and remove any other `virtualisation.waydroid` setup.
 3. If Waydroid was already set up with other images, stop it and **move** its data aside. The setup service refuses
    to touch a Waydroid initialized from other images.
@@ -377,15 +380,15 @@ the module rewrites that placeholder URL to a path in the Nix store.
    sudo mv /var/lib/waydroid-nvidia /var/lib/waydroid-nvidia.old   # if present
    ```
 
-4. Try it with `test` first. KernelSU patches the kernel's syscall dispatcher, and a `test` generation is gone after
-   a reboot if anything goes wrong.
+4. Try it with `test` first. A `test` generation is gone after a reboot if anything goes wrong, which matters with
+   KernelSU: it patches the kernel's syscall dispatcher.
 
    ```bash
    sudo nixos-rebuild test
-   systemctl status kernelsu waydroid-nvidia-setup waydroid-container
+   systemctl status waydroid-nvidia-setup waydroid-container   # and kernelsu, with KernelSU
    ```
 
-5. Start Android, then set up root once per Android data folder:
+5. Start Android with `waydroid session start`. With KernelSU, set up root once per Android data folder:
 
    ```bash
    waydroid session start &
@@ -445,7 +448,7 @@ This changes what apps are *told*. It doesn't make Waydroid a phone, and these t
 - **Waydroid traces:** `ro.hardware=waydroid`, the `waydroid.*` properties and LineageOS's `ro.lineage.*`
   properties remain.
 - **Play Integrity:** device integrity needs hardware-backed attestation, so changed properties don't pass it.
-  Root from KernelSU can also be detected unless it is hidden.
+  Root from KernelSU, if enabled, can also be detected unless it is hidden.
 
 ## What was verified
 
@@ -456,15 +459,14 @@ This changes what apps are *told*. It doesn't make Waydroid a phone, and these t
   byte-identical to Google's Android 17 SDK emulator image (x86_64-37.0 r06, CE2A.260420.019).
 - **Google apps:** the GApps APKs carry Google's signatures (apksigner).
 - **Not verified: Widevine.** It comes from Celadon (L3) as a prebuilt and was not checked against anything.
-
 - **On hardware:** on an RTX 5070 Ti with driver 595.112.07 and Linux 6.18.66, Android 17 boots to the launcher,
   SurfaceFlinger renders with ANGLE on Vulkan (NVK), and `kernelsu.ko` loads and registers its hooks.
 
 ## Security notes
 
-- **Root in Android is effectively root on your computer.** Waydroid runs in a privileged LXC container that shares
+- **With KernelSU, root in Android is effectively root on your computer.** Waydroid runs in a privileged LXC container that shares
   the host's user IDs. Grant root in the KernelSU app only to apps you would trust with host root.
-- **KernelSU runs in your host kernel.** It loads as an out-of-tree module that patches the syscall dispatcher, and it
+- **KernelSU, if enabled, runs in your host kernel.** It loads as an out-of-tree module that patches the syscall dispatcher, and it
   is `waydroid-experimental` code. A bug there can crash the whole machine, not just Android.
 - **The build is `userdebug`** (`adb root` works), signed with your own release keys.
 - **Security patch level:** whatever LineageOS 24.0 had when you synced (2026-11-01 for this build). Re-sync and
